@@ -1,0 +1,2 @@
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 3 * * * ubuntu mkdir -p /home/ubuntu/backups && tar -czf /home/ubuntu/backups/website-data-$(date +\%F).tar.gz -C /home/ubuntu/website data && find /home/ubuntu/backups -name 'website-data-*.tar.gz' -mtime +30 -delete

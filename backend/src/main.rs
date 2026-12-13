@@ -1,6 +1,11 @@
 use std::{env, io::ErrorKind, path::PathBuf, sync::Arc};
 
-use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
+use axum::{
+    extract::State,
+    http::{header::AUTHORIZATION, HeaderMap, StatusCode},
+    routing::get,
+    Json, Router,
+};
 use serde_json::{json, Map, Value};
 use tokio::sync::Mutex;
 use tower_http::services::ServeDir;
@@ -8,14 +13,34 @@ use tower_http::services::ServeDir;
 struct JsonFile {
     path: PathBuf,
     write_lock: Mutex<()>,
+    write_token: Option<String>,
 }
 
 impl JsonFile {
-    fn new(path: PathBuf) -> Arc<Self> {
+    fn new(path: PathBuf, write_token: Option<String>) -> Arc<Self> {
         Arc::new(Self {
             path,
             write_lock: Mutex::new(()),
+            write_token,
         })
+    }
+
+    // No configured token means writes are refused, not open.
+    fn may_write(&self, headers: &HeaderMap) -> bool {
+        let Some(expected) = self.write_token.as_deref() else {
+            return false;
+        };
+        let given = headers
+            .get(AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .unwrap_or("");
+        expected.len() == given.len()
+            && expected
+                .bytes()
+                .zip(given.bytes())
+                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                == 0
     }
 }
 
@@ -32,8 +57,12 @@ async fn get_json(State(file): State<Arc<JsonFile>>) -> Result<Json<Value>, Stat
 
 async fn put_json(
     State(file): State<Arc<JsonFile>>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, StatusCode> {
+    if !file.may_write(&headers) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
     if !(body.is_object() || body.is_array()) {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -64,14 +93,19 @@ async fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|_| scores_path.with_file_name("chord_selected.json"));
 
+    let write_token = env::var("CHORD_API_TOKEN").ok().filter(|t| !t.is_empty());
+    if write_token.is_none() {
+        println!("CHORD_API_TOKEN is not set, score writes are disabled");
+    }
+
     let app = Router::new()
         .route(
             "/api/chords/scores",
-            get(get_json).post(put_json).with_state(JsonFile::new(scores_path)),
+            get(get_json).post(put_json).with_state(JsonFile::new(scores_path, write_token.clone())),
         )
         .route(
             "/api/chords/selected",
-            get(get_json).post(put_json).with_state(JsonFile::new(selected_path)),
+            get(get_json).post(put_json).with_state(JsonFile::new(selected_path, write_token)),
         )
         .fallback_service(ServeDir::new("../frontend/out"));
 

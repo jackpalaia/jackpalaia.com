@@ -1,0 +1,37 @@
+services:
+  app:
+    image: jackpalaia/website:latest
+    restart: unless-stopped
+    environment:
+      CHORD_API_TOKEN: ${CHORD_API_TOKEN:?set CHORD_API_TOKEN in .env}
+    volumes:
+      - ./data:/website/data
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  nginx:
+    image: nginx:1.31-alpine
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./nginx/conf/:/etc/nginx/conf.d/:ro
+      - ./certbot/www/:/var/www/certbot/:ro
+      - ./certbot/conf/:/etc/nginx/ssl/:ro
+
+  # Run on demand (`docker compose run --rm certbot renew`); the profile keeps `up` from starting it.
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["tools"]
+    volumes:
+      - ./certbot/www/:/var/www/certbot/:rw
+      - ./certbot/conf/:/etc/letsencrypt/:rw
+
+  # Only updates containers labelled for it (the app), so nginx changes version when this file does.
+  watchtower:
+    image: containrrr/watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --interval 60 --cleanup --label-enable

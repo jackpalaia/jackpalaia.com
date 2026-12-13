@@ -56,6 +56,9 @@
   #scores th { font-weight: 600; color: var(--muted); }
   #scores td:nth-child(2), #scores th:nth-child(2) { text-align: right; }
   #scores .empty { color: var(--muted); font-size: .9rem; }
+  details { font-size: .85rem; color: var(--muted); }
+  details label { margin-top: .5rem; }
+  details input { font-size: 1rem; padding: .4rem; }
 </style>
 </head>
 <body>
@@ -67,6 +70,12 @@
   <div id="priorityList" class="chord-grid"></div>
   <button id="startBtn">Start (1 minute)</button>
   <div id="status"></div>
+  <details>
+    <summary>Server key</summary>
+    <label>Needed to save scores to the server. Stored in this browser only.
+      <input id="serverKey" type="password" autocomplete="off">
+    </label>
+  </details>
 </div>
 
 <div id="display">
@@ -99,11 +108,7 @@ function loadDefaultChords() {
 function saveSelectedChords() {
   const selected = selectedChords();
   try { localStorage.setItem(SELECTED_KEY, JSON.stringify(selected)); } catch {}
-  if (serverAvailable) {
-    fetch(SELECTED_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected) })
-      .then(res => { if (!res.ok) throw new Error(res.statusText); })
-      .catch(e => { statusEl.textContent = `Could not save chord selection to file: ${e.message}`; });
-  }
+  postToServer(SELECTED_URL, selected, 'chord selection');
 }
 
 function applySelectedChords(chords) {
@@ -182,6 +187,14 @@ const scoreTableEl = document.getElementById('scoreTable');
 const SCORES_KEY = 'chordTrainerScores';
 const SCORES_URL = '/api/chords/scores';
 const SELECTED_URL = '/api/chords/selected';
+const SERVER_KEY_KEY = 'chordTrainerServerKey';
+const serverKeyEl = document.getElementById('serverKey');
+serverKeyEl.value = serverKey();
+serverKeyEl.addEventListener('change', () => {
+  try { localStorage.setItem(SERVER_KEY_KEY, serverKeyEl.value.trim()); } catch {}
+  saveScores();
+  saveSelectedChords();
+});
 
 const DURATION = 60;
 let activePair = null;
@@ -242,6 +255,26 @@ function formatTime(s) {
 let scores = {};
 let serverAvailable = false;
 
+function serverKey() {
+  try { return localStorage.getItem(SERVER_KEY_KEY) || ''; } catch { return ''; }
+}
+
+function postToServer(url, body, what) {
+  const key = serverKey();
+  if (!serverAvailable || !key) return;
+  fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+    body: JSON.stringify(body),
+  })
+    .then(res => {
+      if (res.status === 401) throw new Error('server key rejected');
+      if (!res.ok) throw new Error(res.statusText || `HTTP ${res.status}`);
+      statusEl.textContent = '';
+    })
+    .catch(e => { statusEl.textContent = `Could not save ${what} to the server: ${e.message}`; });
+}
+
 function loadLocalScores() {
   try { return JSON.parse(localStorage.getItem(SCORES_KEY)) || {}; }
   catch { return {}; }
@@ -262,7 +295,7 @@ async function loadScores() {
       }
     } catch {}
   }
-  if (!serverAvailable) {
+  if (!serverAvailable || !serverKey()) {
     statusEl.textContent = 'Scores saving to browser storage only. Scores are not being saved to the server.';
   }
   saveScores();
@@ -270,11 +303,7 @@ async function loadScores() {
 
 function saveScores() {
   try { localStorage.setItem(SCORES_KEY, JSON.stringify(scores)); } catch {}
-  if (serverAvailable) {
-    fetch(SCORES_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scores) })
-      .then(res => { if (!res.ok) throw new Error(res.statusText); })
-      .catch(e => { statusEl.textContent = `Could not save scores to file: ${e.message}`; });
-  }
+  postToServer(SCORES_URL, scores, 'scores');
 }
 
 function scoreKey(pair) {
