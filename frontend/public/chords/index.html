@@ -96,6 +96,7 @@ const ALL_CHORDS = ['A','Am','A7','B','Bm','B7','C','C7','Cmaj7','D','Dm','D7','
   'G5','Cadd9','Dsus4','A7sus4','Em7','Dadd11/F#','F6/9'];
 const DEFAULT_ON = new Set(['A','D','E','Em','Am']);
 const SELECTED_KEY = 'chordTrainerSelected';
+const LAST_PAIR_KEY = 'chordTrainerLastPair';
 
 function loadDefaultChords() {
   try {
@@ -230,10 +231,16 @@ function candidatePairs(chords, priority) {
   return pairs;
 }
 
+function lastPairKey() {
+  try { return localStorage.getItem(LAST_PAIR_KEY); } catch { return null; }
+}
+
 function pickPair(chords, priority) {
   const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
-  const pairs = candidatePairs(chords, priority);
-  const weights = pairs.map(p => 1 / (1 + (getBest(p)?.best ?? 0)));
+  let pairs = candidatePairs(chords, priority);
+  const last = lastPairKey();
+  if (pairs.length > 1) pairs = pairs.filter(p => scoreKey(p) !== last);
+  const weights = pairs.map(p => 1 / (1 + (getBest(p)?.best ?? 0)) ** 2);
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pairs.length; i++) {
     r -= weights[i];
@@ -488,6 +495,7 @@ async function start() {
   }
 
   const pair = pickPair(chords, priority);
+  try { localStorage.setItem(LAST_PAIR_KEY, scoreKey(pair)); } catch {}
   activePair = pair;
   changes = 0;
   renderCount();
