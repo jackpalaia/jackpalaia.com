@@ -16,7 +16,8 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release \
     && rm -rf src target/release/backend target/release/deps/backend-*
 COPY backend/src ./src
-RUN cargo build --release
+# Checked-out sources can be older than the placeholder build above, and cargo then keeps the placeholder binary.
+RUN touch src/main.rs && cargo build --release && test "$(stat -c %s target/release/backend)" -gt 1000000
 
 FROM debian:bookworm-slim
 WORKDIR /website/backend
