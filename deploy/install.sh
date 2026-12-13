@@ -41,7 +41,8 @@ rm -rf .incoming
 sudo -n docker compose config -q
 sudo -n docker compose up -d --remove-orphans
 sleep 5
-sudo -n docker compose exec -T nginx nginx -t
+# exec would otherwise read the rest of this script from stdin.
+sudo -n docker compose exec -T nginx nginx -t </dev/null
 sudo -n docker compose ps -a
 sudo -n docker compose logs --tail 5 app
 REMOTE
