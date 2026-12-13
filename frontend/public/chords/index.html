@@ -38,7 +38,7 @@
   #chord .name { color: var(--muted); opacity: .45; transition: color .15s, opacity .15s; }
   #chord .name.next { color: var(--accent); opacity: 1; }
   .chord-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
     gap: .3rem .6rem; font-size: .95rem;
   }
   .chord-grid label { flex-direction: row; align-items: center; gap: .35rem; }
@@ -83,7 +83,8 @@
 </div>
 
 <script>
-const ALL_CHORDS = ['A','Am','A7','B','Bm','B7','C','C7','Cmaj7','D','Dm','D7','E','Em','E7','F','Fm','F7','G','Gm','G7'];
+const ALL_CHORDS = ['A','Am','A7','B','Bm','B7','C','C7','Cmaj7','D','Dm','D7','E','Em','E7','F','Fm','F7','G','Gm','G7',
+  'G5','Cadd9','Dsus4','A7sus4','Em7','Dadd11/F#','F6/9'];
 const DEFAULT_ON = new Set(['A','D','E','Em','Am']);
 const SELECTED_KEY = 'chordTrainerSelected';
 
@@ -122,7 +123,8 @@ async function loadSelectedChords() {
   saveSelectedChords();
 }
 const NOTE_INDEX = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 };
-const QUALITY_INTERVALS = { '': [0,4,7], 'm': [0,3,7], '7': [0,4,7,10], 'maj7': [0,4,7,11], 'm7': [0,3,7,10] };
+const QUALITY_INTERVALS = { '': [0,4,7], 'm': [0,3,7], '7': [0,4,7,10], 'maj7': [0,4,7,11], 'm7': [0,3,7,10],
+  '5': [0,7], 'add9': [0,2,4,7], 'sus4': [0,5,7], '7sus4': [0,5,7,10], 'add11/F#': [0,4,5,7], '6/9': [0,2,4,9] };
 
 const chordListEl = document.getElementById('chordList');
 const initialOn = loadDefaultChords();
