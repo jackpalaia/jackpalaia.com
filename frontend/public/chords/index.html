@@ -56,14 +56,13 @@
   #scores table { border-collapse: separate; border-spacing: 2px; font-size: .85rem; font-variant-numeric: tabular-nums; }
   #scores th { font-weight: 600; color: var(--muted); padding: .2rem .35rem; white-space: nowrap; transition: color .1s; }
   #scores th.hl { color: var(--fg); }
-  #scores thead th { vertical-align: bottom; padding: .35rem .1rem; }
-  #scores thead th span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); }
+  #scores tfoot th { vertical-align: top; padding: .35rem .1rem; }
+  #scores tfoot th span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); }
   #scores tbody th { text-align: right; position: sticky; left: 0; background: var(--bg); }
   #scores td {
     width: 2.2rem; min-width: 2.2rem; height: 2.2rem; padding: 0; text-align: center;
     border-radius: 4px; background: var(--cell); cursor: default;
   }
-  #scores td.diag { background: transparent; }
   #scores td[data-pair]:hover { outline: 2px solid var(--accent); }
   #scores .legend { display: flex; align-items: center; gap: .4rem; margin-top: .6rem; font-size: .8rem; color: var(--muted); }
   #scores .legend i {
@@ -372,21 +371,13 @@ function renderScores() {
 
   const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
   const table = el('table');
-  const headRow = table.createTHead().insertRow();
-  headRow.append(el('th'));
-  for (const c of chords) {
-    const th = el('th');
-    th.append(el('span', c));
-    headRow.append(th);
-  }
   const tbody = table.createTBody();
-  chords.forEach((rowChord, r) => {
+  chords.slice(1).forEach((rowChord, i) => {
     const tr = tbody.insertRow();
     tr.append(el('th', rowChord));
-    chords.forEach((colChord, c) => {
+    chords.slice(0, i + 1).forEach((colChord, c) => {
       const td = tr.insertCell();
-      if (r === c) { td.className = 'diag'; return; }
-      td.dataset.pair = `${rowChord} ↔ ${colChord}`;
+      td.dataset.pair = `${colChord} ↔ ${rowChord}`;
       td.dataset.col = c;
       const rec = getBest([rowChord, colChord]);
       if (!rec) { td.dataset.tip = 'Not played yet'; return; }
@@ -400,6 +391,14 @@ function renderScores() {
       td.dataset.tip = `Best: ${rec.best} chords\n${rec.date}\nRank ${rank} of ${sorted.length}`;
     });
   });
+
+  const footRow = table.createTFoot().insertRow();
+  footRow.append(el('th'));
+  for (const c of chords.slice(0, -1)) {
+    const th = el('th');
+    th.append(el('span', c));
+    footRow.append(th);
+  }
 
   const wrap = el('div');
   wrap.className = 'matrix-wrap';
@@ -415,7 +414,7 @@ let tipCell = null;
 
 function setHeaderHighlight(td, on) {
   td.parentElement.firstElementChild.classList.toggle('hl', on);
-  const head = td.closest('table').tHead.rows[0].cells[Number(td.dataset.col) + 1];
+  const head = td.closest('table').tFoot.rows[0].cells[Number(td.dataset.col) + 1];
   if (head) head.classList.toggle('hl', on);
 }
 
