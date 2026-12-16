@@ -49,13 +49,33 @@
   #status { font-size: .9rem; color: var(--muted); }
   #best { font-size: 1rem; color: var(--muted); margin-top: .3rem; min-height: 1.2em; }
   #best.new { color: var(--accent); font-weight: 600; }
-  #scores { margin-top: 2rem; width: 100%; max-width: 480px; }
+  #scores { margin-top: 2rem; max-width: 100%; --good: #2e9e5b; --bad: #d9534f; --cell: rgba(127,127,127,.18); }
   #scores h2 { font-size: 1rem; margin: 0 0 .5rem; color: var(--muted); }
-  #scores table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
-  #scores th, #scores td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid rgba(127,127,127,.25); }
-  #scores th { font-weight: 600; color: var(--muted); }
-  #scores td:nth-child(2), #scores th:nth-child(2) { text-align: right; }
+  #scores .matrix-wrap { overflow-x: auto; max-width: 100%; }
+  #scores table { border-collapse: separate; border-spacing: 2px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  #scores th { font-weight: 600; color: var(--muted); padding: .2rem .35rem; white-space: nowrap; transition: color .1s; }
+  #scores th.hl { color: var(--fg); }
+  #scores thead th { vertical-align: bottom; padding: .35rem .1rem; }
+  #scores thead th span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); }
+  #scores tbody th { text-align: right; position: sticky; left: 0; background: var(--bg); }
+  #scores td {
+    width: 2.2rem; min-width: 2.2rem; height: 2.2rem; padding: 0; text-align: center;
+    border-radius: 4px; background: var(--cell); cursor: default;
+  }
+  #scores td.diag { background: transparent; }
+  #scores td[data-pair]:hover { outline: 2px solid var(--accent); }
+  #scores .legend { display: flex; align-items: center; gap: .4rem; margin-top: .6rem; font-size: .8rem; color: var(--muted); }
+  #scores .legend i {
+    width: 6rem; height: .6rem; border-radius: 3px;
+    background: linear-gradient(to right,
+      color-mix(in oklab, var(--bad) 70%, var(--cell)), var(--cell), color-mix(in oklab, var(--good) 70%, var(--cell)));
+  }
   #scores .empty { color: var(--muted); font-size: .9rem; }
+  #tip {
+    position: fixed; z-index: 10; pointer-events: none; white-space: pre-line; text-align: center;
+    background: var(--fg); color: var(--bg); padding: .4rem .6rem; border-radius: 6px;
+    font-size: .8rem; line-height: 1.35; box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  }
   details { font-size: .85rem; color: var(--muted); }
   details label { margin-top: .5rem; }
   details input { font-size: 1rem; padding: .4rem; }
@@ -90,6 +110,7 @@
   <h2>High scores</h2>
   <div id="scoreTable"></div>
 </div>
+<div id="tip" hidden></div>
 
 <script>
 const ALL_CHORDS = ['A','Am','A7','B','Bm','B7','C','C7','Cmaj7','D','Dm','D7','E','Em','E7','F','Fm','F7','G','Gm','G7',
@@ -116,6 +137,7 @@ function applySelectedChords(chords) {
   const on = new Set(chords);
   for (const cb of chordListEl.querySelectorAll('input')) cb.checked = on.has(cb.value);
   refreshPriorityList();
+  renderScores();
 }
 
 async function loadSelectedChords() {
@@ -171,6 +193,7 @@ function refreshPriorityList() {
 chordListEl.addEventListener('change', () => {
   refreshPriorityList();
   saveSelectedChords();
+  renderScores();
 });
 priorityListEl.addEventListener('change', e => {
   if (priorityChords().length > MAX_PRIORITY) e.target.checked = false;
@@ -331,17 +354,97 @@ function recordScore(pair, count) {
 }
 
 function renderScores() {
-  const rows = Object.values(scores)
-    .sort((a, b) => b.best - a.best || a.pair.join('|').localeCompare(b.pair.join('|')));
-  if (!rows.length) {
+  hideTip();
+  const recs = Object.values(scores);
+  if (!recs.length) {
     scoreTableEl.innerHTML = '<div class="empty">No scores yet. Finish a run to record one.</div>';
     return;
   }
-  const body = rows.map(r =>
-    `<tr><td>${r.pair.join(' / ')}</td><td>${r.best}</td><td>${r.date}</td></tr>`
-  ).join('');
-  scoreTableEl.innerHTML = `<table><thead><tr><th>Pair</th><th>Best</th><th>Date</th></tr></thead><tbody>${body}</tbody></table>`;
+  const order = c => { const i = ALL_CHORDS.indexOf(c); return i < 0 ? ALL_CHORDS.length : i; };
+  const chords = [...new Set([...recs.flatMap(r => r.pair), ...selectedChords()])]
+    .sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+
+  const sorted = recs.map(r => r.best).sort((a, b) => a - b);
+  const min = sorted[0], max = sorted[sorted.length - 1];
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+
+  const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
+  const table = el('table');
+  const headRow = table.createTHead().insertRow();
+  headRow.append(el('th'));
+  for (const c of chords) {
+    const th = el('th');
+    th.append(el('span', c));
+    headRow.append(th);
+  }
+  const tbody = table.createTBody();
+  chords.forEach((rowChord, r) => {
+    const tr = tbody.insertRow();
+    tr.append(el('th', rowChord));
+    chords.forEach((colChord, c) => {
+      const td = tr.insertCell();
+      if (r === c) { td.className = 'diag'; return; }
+      td.dataset.pair = `${rowChord} ↔ ${colChord}`;
+      td.dataset.col = c;
+      const rec = getBest([rowChord, colChord]);
+      if (!rec) { td.dataset.tip = 'Not played yet'; return; }
+      td.textContent = rec.best;
+      const d = rec.best - median;
+      const tone = d > 0 ? 'good' : 'bad';
+      const span = d > 0 ? max - median : median - min;
+      const strength = span > 0 ? Math.round(70 * Math.abs(d) / span) : 0;
+      if (strength) td.style.background = `color-mix(in oklab, var(--${tone}) ${strength}%, var(--cell))`;
+      const rank = 1 + sorted.filter(s => s > rec.best).length;
+      td.dataset.tip = `Best: ${rec.best} chords\n${rec.date}\nRank ${rank} of ${sorted.length}`;
+    });
+  });
+
+  const wrap = el('div');
+  wrap.className = 'matrix-wrap';
+  wrap.append(table);
+  const legend = el('div');
+  legend.className = 'legend';
+  legend.append(el('span', `${min}`), el('i'), el('span', `${max}`), el('span', `· grey = median (${median}), blank = not played`));
+  scoreTableEl.replaceChildren(wrap, legend);
 }
+
+const tipEl = document.getElementById('tip');
+let tipCell = null;
+
+function setHeaderHighlight(td, on) {
+  td.parentElement.firstElementChild.classList.toggle('hl', on);
+  const head = td.closest('table').tHead.rows[0].cells[Number(td.dataset.col) + 1];
+  if (head) head.classList.toggle('hl', on);
+}
+
+function hideTip() {
+  if (tipCell && tipCell.isConnected) setHeaderHighlight(tipCell, false);
+  tipCell = null;
+  tipEl.hidden = true;
+}
+
+function showTip(td) {
+  hideTip();
+  tipCell = td;
+  setHeaderHighlight(td, true);
+  tipEl.textContent = `${td.dataset.pair}\n${td.dataset.tip}`;
+  tipEl.hidden = false;
+  const cell = td.getBoundingClientRect();
+  const tip = tipEl.getBoundingClientRect();
+  const left = Math.min(Math.max(cell.left + cell.width / 2 - tip.width / 2, 4), innerWidth - tip.width - 4);
+  const above = cell.top - tip.height - 6;
+  tipEl.style.left = `${left}px`;
+  tipEl.style.top = `${above >= 4 ? above : cell.bottom + 6}px`;
+}
+
+scoreTableEl.addEventListener('pointerover', e => {
+  const td = e.target.closest('td[data-pair]');
+  if (td) showTip(td);
+  else hideTip();
+});
+scoreTableEl.addEventListener('pointerleave', hideTip);
+addEventListener('scroll', hideTip, true);
 
 function renderBest(pair) {
   const rec = getBest(pair);
