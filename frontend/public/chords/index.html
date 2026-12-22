@@ -29,13 +29,15 @@
     background: var(--accent); color: #fff; cursor: pointer;
   }
   button.running { background: var(--stop); }
-  #display { margin-top: 2rem; text-align: center; }
+  #display { margin-top: 2rem; text-align: center; width: 100%; }
   #display > div:empty { display: none; }
   #chord {
     font-size: clamp(3.5rem, 18vw, 9rem); font-weight: 700; line-height: 1;
     min-height: 1em; white-space: nowrap;
   }
   #chord .arrow { color: var(--muted); font-weight: 400; margin: 0 .15em; }
+  #chord.stacked { display: flex; flex-direction: column; align-items: center; }
+  #chord.stacked .arrow { transform: rotate(90deg); font-size: .6em; }
   #chord .name { color: var(--muted); opacity: .45; transition: color .15s, opacity .15s; }
   #chord .name.next { color: var(--accent); opacity: 1; }
   .chord-grid {
@@ -79,6 +81,32 @@
   details { font-size: .85rem; color: var(--muted); }
   details label { margin-top: .5rem; }
   details input { font-size: 1rem; padding: .4rem; }
+  @media (max-width: 600px), (pointer: coarse) {
+    body { padding: 1rem .75rem; min-height: 100dvh; -webkit-text-size-adjust: 100%; }
+    h1 { order: -2; margin-bottom: .8rem; }
+    #display { order: -1; margin: 0 0 1.2rem; }
+    .panel { padding: 1rem; box-sizing: border-box; }
+    .chord-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .4rem; }
+    .chord-grid label {
+      position: relative; justify-content: center; min-height: 44px; padding: 0 .2rem; box-sizing: border-box;
+      border: 1px solid rgba(127,127,127,.4); border-radius: 8px;
+      cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    }
+    .chord-grid input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+    .chord-grid label:has(input:checked) {
+      border-color: var(--accent); font-weight: 600;
+      background: color-mix(in oklab, var(--accent) 22%, var(--card));
+    }
+    .chord-grid label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #startBtn {
+      position: sticky; bottom: calc(.75rem + env(safe-area-inset-bottom)); z-index: 1;
+      min-height: 52px; touch-action: manipulation; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+    }
+    summary { padding: .6rem 0; }
+    details input { min-height: 44px; box-sizing: border-box; }
+    #scores .legend { flex-wrap: wrap; }
+    body.running .panel > label, body.running .chord-grid, body.running details, body.running #scores { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -278,6 +306,34 @@ function setNext(chord) {
   }
 }
 
+function fitChords() {
+  chordEl.classList.remove('stacked');
+  chordEl.style.fontSize = '';
+  if (chordEl.scrollWidth <= chordEl.clientWidth) return;
+  chordEl.classList.add('stacked');
+  const widest = Math.max(...[...chordEl.querySelectorAll('.name')].map(el => el.offsetWidth));
+  if (widest > chordEl.clientWidth) {
+    const size = parseFloat(getComputedStyle(chordEl).fontSize);
+    chordEl.style.fontSize = `${Math.floor(size * chordEl.clientWidth / widest)}px`;
+  }
+}
+addEventListener('resize', fitChords);
+
+let wakeLock = null;
+
+async function keepScreenOn() {
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (running) wakeLock = lock;
+    else lock.release();
+  } catch {}
+}
+
+function letScreenSleep() {
+  if (wakeLock) wakeLock.release().catch(() => {});
+  wakeLock = null;
+}
+
 function formatTime(s) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
@@ -443,7 +499,12 @@ scoreTableEl.addEventListener('pointerover', e => {
   if (td) showTip(td);
   else hideTip();
 });
-scoreTableEl.addEventListener('pointerleave', hideTip);
+scoreTableEl.addEventListener('pointerleave', e => {
+  if (e.pointerType !== 'touch') hideTip();
+});
+addEventListener('pointerdown', e => {
+  if (!scoreTableEl.contains(e.target)) hideTip();
+});
 addEventListener('scroll', hideTip, true);
 
 function renderBest(pair) {
@@ -569,6 +630,8 @@ function stop(finished) {
   clearInterval(timerInterval);
   timerInterval = null;
   stopMic();
+  letScreenSleep();
+  document.body.classList.remove('running');
   startBtn.textContent = 'Start (1 minute)';
   startBtn.classList.remove('running');
   timerEl.textContent = finished ? 'Done!' : 'Stopped';
@@ -604,10 +667,14 @@ async function start() {
   renderCount();
   renderBest(pair);
   chordEl.innerHTML = `<span class="name" id="name0">${pair[0]}</span><span class="arrow">&rarr;</span><span class="name" id="name1">${pair[1]}</span>`;
+  fitChords();
   setNext(pair[0]);
   hearingEl.textContent = 'Get ready...';
 
   running = true;
+  keepScreenOn();
+  document.body.classList.add('running');
+  if (matchMedia('(max-width: 600px), (pointer: coarse)').matches) scrollTo(0, 0);
   startBtn.textContent = 'Stop';
   startBtn.classList.add('running');
 
