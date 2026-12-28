@@ -142,7 +142,8 @@
 
 <script>
 const ALL_CHORDS = ['A','Am','A7','B','Bm','B7','C','C7','Cmaj7','D','Dm','D7','E','Em','E7','F','Fm','F7','G','Gm','G7',
-  'G5','Cadd9','Dsus4','A7sus4','Em7','Dadd11/F#','F6/9'];
+  'G5','Cadd9','Dsus4','A7sus4','Em7','Dadd11/F#','F6/9',
+  'Fmaj7','Fmaj7/C','F (mini)'];
 const DEFAULT_ON = new Set(['A','D','E','Em','Am']);
 const SELECTED_KEY = 'chordTrainerSelected';
 const LAST_PAIR_KEY = 'chordTrainerLastPair';
@@ -180,7 +181,8 @@ async function loadSelectedChords() {
 }
 const NOTE_INDEX = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 };
 const QUALITY_INTERVALS = { '': [0,4,7], 'm': [0,3,7], '7': [0,4,7,10], 'maj7': [0,4,7,11], 'm7': [0,3,7,10],
-  '5': [0,7], 'add9': [0,2,4,7], 'sus4': [0,5,7], '7sus4': [0,5,7,10], 'add11/F#': [0,4,5,7], '6/9': [0,2,4,9] };
+  '5': [0,7], 'add9': [0,2,4,7], 'sus4': [0,5,7], '7sus4': [0,5,7,10], 'add11/F#': [0,4,5,7], '6/9': [0,2,4,9],
+  'maj7/C': [0,4,7,11], ' (mini)': [0,4,7] };
 
 const chordListEl = document.getElementById('chordList');
 const initialOn = loadDefaultChords();
@@ -270,7 +272,16 @@ function chordTemplate(name) {
   return t;
 }
 
+// The mic only hears pitch classes, so voicings of one chord (F and F (mini)) cannot be told apart.
+function distinguishable([a, b]) {
+  return chordTemplate(a).join() !== chordTemplate(b).join();
+}
+
 function candidatePairs(chords, priority) {
+  return allPairs(chords, priority).filter(distinguishable);
+}
+
+function allPairs(chords, priority) {
   if (priority.length >= 2) return [priority.slice(0, 2)];
   const pairs = [];
   if (priority.length === 1) {
@@ -651,6 +662,10 @@ async function start() {
   const chords = selectedChords();
   if (chords.length < 2) { statusEl.textContent = 'Pick at least two chords.'; return; }
   const priority = priorityChords().filter(c => chords.includes(c));
+  if (!candidatePairs(chords, priority).length) {
+    statusEl.textContent = 'Those chords contain the same notes, so the mic cannot tell them apart. Pick a different chord.';
+    return;
+  }
   statusEl.textContent = '';
 
   try {
