@@ -11,7 +11,7 @@ COPY frontend/.eslintrc.json frontend/next.config.js frontend/package.json front
 COPY frontend/app ./app
 RUN npm run build
 
-FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.1-bookworm@sha256:1308c6c67cdc495e5ac02c7d6f650e6a406d152d7b1a15062b5a1d4d708c416c AS chef
+FROM lukemathwalker/cargo-chef:0.1.79-rust-1.100.1-bookworm@sha256:6d9504e5ce87e572bfd4f624899d3179c00206b2e7b02d9e03c332c6a17d384b AS chef
 WORKDIR /website/backend
 
 FROM chef AS planner
